@@ -29,7 +29,7 @@
                 <DxFormLayoutItem>
                     <DxUpload Name="ImageUpload" FileUploaded="@((args) => OnFileUploaded(args, item))"
                         UploadUrl="@GetUploadUrl("/api/Upload/UploadFile/")" ChunkSize="20000"
-                        ShowFileList="false" AllowedFileExtensions="@(new List<string> { ".jpg", ".jpeg", ".gif", ".png" })">
+                        ShowFileList="false" MaxFileSize="@Controllers.UploadController.MaxFileSize" AllowedFileExtensions="@AllowedFileExtensions">
                     </DxUpload>
                 </DxFormLayoutItem>
             </DxFormLayout>
@@ -39,6 +39,7 @@
 
 @code {
     object? Data { get; set; }
+    readonly List<string> AllowedFileExtensions = Controllers.UploadController.AllowedFileExtensions.ToList();
 
     protected override async Task OnInitializedAsync() {
         Data = await _testModelService.GetDataSourceAsync();

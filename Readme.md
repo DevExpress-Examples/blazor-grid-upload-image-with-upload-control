@@ -9,6 +9,11 @@
 
 This example demonstrates how to use the [DxUpload](https://docs.devexpress.com/Blazor/DevExpress.Blazor.DxUpload) component inside the grid edit form template to upload images to the server and then display them in the grid.
 
+> [!WARNING]
+> This example is not secure enough to use as is in production. Its upload endpoint is simplified to focus on the `DxUpload` and grid integration: it has no authentication or authorization, no antiforgery protection, and limited server-side validation.
+>
+> The component's client-side settings (`AllowedFileExtensions`, `MaxFileSize`) only improve the user experience and can be bypassed. In your project, validate every upload on the server.
+
 
 ![Edit form with DxUpload component](grid-edit-form.png)
 
@@ -40,11 +45,18 @@ The grid edit form template ([EditFormTemplate](https://docs.devexpress.com/Blaz
         <DxFormLayoutItem>
             <DxUpload Name="ImageUpload" FileUploaded="@((args) => OnFileUploaded(args, item))"
                 UploadUrl="@GetUploadUrl("/api/Upload/UploadFile/")" ChunkSize="20000" ShowFileList="false"
-                AllowedFileExtensions="@(new List<string> { ".jpg", ".jpeg", ".gif", ".png" })">
+                MaxFileSize="@Controllers.UploadController.MaxFileSize"
+                AllowedFileExtensions="@AllowedFileExtensions">
             </DxUpload>
         </DxFormLayoutItem>
     </DxFormLayout>
 </EditFormTemplate>
+```
+
+The `MaxFileSize` and `AllowedFileExtensions` values come from `UploadController`, which applies the same limits on the server.
+
+```csharp
+readonly List<string> AllowedFileExtensions = Controllers.UploadController.AllowedFileExtensions.ToList();
 ```
 
 After an image is uploaded, the [FileUploaded](https://docs.devexpress.com/Blazor/DevExpress.Blazor.DxUpload.FileUploaded) event handler saves the image's path to the corresponding row's edit model.

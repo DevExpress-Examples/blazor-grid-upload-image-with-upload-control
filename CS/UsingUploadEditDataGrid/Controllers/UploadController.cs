@@ -17,6 +17,8 @@ namespace UsingUploadEditDataGrid.Controllers {
     public class UploadController : Controller {
         private readonly IWebHostEnvironment _hostingEnvironment;
         FileUrlStorageService _fileUrlStorageService;
+        public static readonly IReadOnlySet<string> AllowedFileExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".gif", ".png" };
+        public const int MaxFileSize = 10 * 1024 * 1024;
         public UploadController(IWebHostEnvironment hostingEnvironment, FileUrlStorageService fileUrlStorageService) {
             _hostingEnvironment = hostingEnvironment;
             _fileUrlStorageService = fileUrlStorageService;
@@ -24,7 +26,6 @@ namespace UsingUploadEditDataGrid.Controllers {
 
         [HttpPost]
         [Route("UploadFile")]
-        [DisableRequestSizeLimit]
         public ActionResult UploadFile(IFormFile ImageUpload, string chunkMetadata) {
             var tempPath = Path.Combine(_hostingEnvironment.WebRootPath, "Images");
             // Removes temporary files
@@ -33,6 +34,13 @@ namespace UsingUploadEditDataGrid.Controllers {
             try {
                 if (!string.IsNullOrEmpty(chunkMetadata)) {
                     var metaDataObject = JsonSerializer.Deserialize<ChunkMetadata>(chunkMetadata);
+                    var extension = Path.GetExtension(metaDataObject.FileName);
+                    if (string.IsNullOrEmpty(extension) || !AllowedFileExtensions.Contains(extension))
+                        throw new InvalidOperationException("Unsupported file type.");
+
+                    if(!Guid.TryParse(metaDataObject.FileGuid, out Guid parsedGuid))
+                        throw new InvalidOperationException("Invalid chunkMetadata.FileGuid");
+
                     var tempFilePath = Path.Combine(tempPath, metaDataObject.FileGuid + ".tmp");
                     if (!Directory.Exists(tempPath))
                         Directory.CreateDirectory(tempPath);
@@ -40,8 +48,8 @@ namespace UsingUploadEditDataGrid.Controllers {
                     AppendContentToFile(tempFilePath, ImageUpload);
 
                     if (metaDataObject.Index == (metaDataObject.TotalCount - 1)) {
-                        ProcessUploadedFile(tempFilePath, metaDataObject.FileName);
-                        _fileUrlStorageService.Add(Guid.Parse(metaDataObject.FileGuid), @"Images\" + metaDataObject.FileName);
+                        var fileName = ProcessUploadedFile(tempFilePath, extension);
+                        _fileUrlStorageService.Add(parsedGuid, @"Images\" + fileName);
                     }
                 }
             }
@@ -56,15 +64,18 @@ namespace UsingUploadEditDataGrid.Controllers {
                 foreach (var file in dir.GetFiles("*.tmp").Where(f => f.LastWriteTimeUtc.Add(delay) < DateTime.UtcNow))
                     file.Delete();
         }
-        void ProcessUploadedFile(string tempFilePath, string fileName) {
+        string ProcessUploadedFile(string tempFilePath, string extension) {
             var path = Path.Combine(_hostingEnvironment.WebRootPath, "Images");
+            var fileName = Guid.NewGuid().ToString("N") + extension;
             var imagePath = Path.Combine(path, fileName);
-            if (System.IO.File.Exists(imagePath))
-                System.IO.File.Delete(imagePath);
+
             System.IO.File.Copy(tempFilePath, imagePath);
+            return fileName;
         }
         void AppendContentToFile(string path, IFormFile content) {
             using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write)) {
+                if (stream.Length + content.Length > MaxFileSize)
+                    throw new InvalidOperationException("The file exceeds the maximum allowed size.");
                 content.CopyTo(stream);
             }
         }
